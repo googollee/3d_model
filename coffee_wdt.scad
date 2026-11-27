@@ -23,8 +23,8 @@ pin_count   = 4;
 
 // 胶槽：开在固定环带销的一面，沿圆周分段，到销前断开
 glue_groove_enable  = true;
-glue_groove_width   = 1.8;
-glue_groove_depth   = 0.8;   // 取层高整数倍
+glue_groove_width   = 0.8;
+glue_groove_depth   = 0.4;   // 取层高整数倍
 glue_groove_pin_gap = 1.5;   // 槽端到销边缘的距离
 
 // ---------- 主体环 ----------
