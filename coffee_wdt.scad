@@ -21,6 +21,12 @@ pin_height  = 2.5;   // 露出固定环顶面的高度
 pin_embed   = 0.5;   // 埋入固定环的深度
 pin_count   = 4;
 
+// 胶槽：开在固定环带销的一面，沿圆周分段，到销前断开
+glue_groove_enable  = true;
+glue_groove_width   = 1.8;
+glue_groove_depth   = 0.8;   // 取层高整数倍
+glue_groove_pin_gap = 1.5;   // 槽端到销边缘的距离
+
 // ---------- 主体环 ----------
 body_height     = 18.5;
 pin_hole_depth  = 3;
@@ -59,6 +65,8 @@ pin_r       = (body_od/2 + dosing_cup_outter/2) / 2;  // 定位销位于外环�
 blade_len   = sleeve_od/2;
 blade_top   = blade_width/sqrt(2) + blade_height;
 needle_step = (needle_r_max - needle_r_min) / (needle_count - 1);
+glue_groove_r = pin_r;  // 与销同圈，居环宽中线
+glue_gap_a  = (pin_d/2 + glue_groove_pin_gap) / glue_groove_r * 180 / PI;  // 槽端离销中心的角度
 edge_r      = body_id/2 - needle_d/2 - edge_margin;
 grip_r      = body_od/2 + grip_depth - grip_d/2;  // 凸台圆柱中心半径
 body_max_r  = body_od/2 + (grip_enable ? grip_depth : 0);
@@ -77,7 +85,16 @@ module polar(n) {
 
 // 固定环：套在接粉杯上，定位销插入主体底面
 module cup_ring() {
-  tube(body_od, ring_id, ring_height);
+  difference() {
+    tube(body_od, ring_id, ring_height);
+    if (glue_groove_enable)
+      polar(pin_count)
+      rotate([0, 0, glue_gap_a])
+      translate([0, 0, ring_height - glue_groove_depth])
+      rotate_extrude(angle=360/pin_count - 2*glue_gap_a)
+      translate([glue_groove_r - glue_groove_width/2, 0])
+      square([glue_groove_width, glue_groove_depth + eps]);
+  }
   polar(pin_count)
   translate([pin_r, 0, ring_height - pin_embed])
   cylinder(d=pin_d, h=pin_embed + pin_height);
