@@ -25,6 +25,12 @@ pin_count   = 4;
 body_height     = 18.5;
 pin_hole_depth  = 3;
 
+// ---------- 防滑凸台（主体外圈）----------
+grip_enable = true;
+grip_count  = 24;    // 凸台数量
+grip_d      = 3;     // 凸台为半埋圆柱，直径
+grip_depth  = 1.5;   // 凸出主体外圆的高度（<= grip_d）
+
 // ---------- 插入套筒 ----------
 sleeve_height = 25;   // 总高，比主体高出部分插入粉碗
 sleeve_wall   = 0.5;
@@ -54,6 +60,8 @@ blade_len   = sleeve_od/2;
 blade_top   = blade_width/sqrt(2) + blade_height;
 needle_step = (needle_r_max - needle_r_min) / (needle_count - 1);
 edge_r      = body_id/2 - needle_d/2 - edge_margin;
+grip_r      = body_od/2 + grip_depth - grip_d/2;  // 凸台圆柱中心半径
+body_max_r  = body_od/2 + (grip_enable ? grip_depth : 0);
 
 module tube(od, id, h) {
   linear_extrude(height=h)
@@ -75,10 +83,16 @@ module cup_ring() {
   cylinder(d=pin_d, h=pin_embed + pin_height);
 }
 
-// 主体环，底面带定位孔
+// 主体环，底面带定位孔，外圈一圈竖向防滑凸台
 module body() {
   difference() {
-    tube(body_od, body_id, body_height);
+    union() {
+      tube(body_od, body_id, body_height);
+      if (grip_enable)
+        polar(grip_count)
+        translate([grip_r, 0, 0])
+        cylinder(d=grip_d, h=body_height, $fn=24);
+    }
     polar(pin_count)
     translate([pin_r, 0, -eps])
     cylinder(d=pin_d + pin_clearance, h=pin_hole_depth);
@@ -120,7 +134,7 @@ module needle_holes() {
     needle_hole(edge_r);
 }
 
-translate([body_od + 2, 0, 0]) cup_ring();
+translate([body_max_r + body_od/2 + 2, 0, 0]) cup_ring();
 
 body();
 sleeve();
