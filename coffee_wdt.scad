@@ -1,74 +1,130 @@
-$fn=100;
-dosing_cup_outter = 60;
-filter_basket_inner = 58.5;
-thickness = 10;
+// 58mm 接粉布粉环（WDT）
+// 打印朝向：叶片在床面；使用时翻转，套筒插入粉碗，旋转主体完成布粉。
 
-translate([dosing_cup_outter+thickness+2, 0, 0])
-union() {
-  outter=dosing_cup_outter+thickness;
-  inner=dosing_cup_outter;
-  thick=(outter-inner)/2;
+$fn = 100;
+eps = 0.01;
 
-  linear_extrude(height=5)
+// ---------- 基本尺寸 ----------
+dosing_cup_outter   = 60;    // 接粉杯外径
+filter_basket_inner = 58.5;  // 粉碗内径
+thickness           = 10;    // 外环径向总厚度（直径方向）
+
+// ---------- 配合间隙 ----------
+cup_clearance    = 0;    // 固定环内径相对接粉杯外径的余量
+sleeve_clearance = 0;    // 套筒外径相对粉碗内径的余量
+pin_clearance    = 0.3;  // 定位孔直径 - 定位销直径
+
+// ---------- 固定环（接粉杯一侧）----------
+ring_height = 5;
+pin_d       = 2.7;
+pin_height  = 2.5;   // 露出固定环顶面的高度
+pin_embed   = 0.5;   // 埋入固定环的深度
+pin_count   = 4;
+
+// ---------- 主体环 ----------
+body_height     = 18.5;
+pin_hole_depth  = 3;
+
+// ---------- 插入套筒 ----------
+sleeve_height = 25;   // 总高，比主体高出部分插入粉碗
+sleeve_wall   = 0.5;
+
+// ---------- 叶片 ----------
+blade_count  = 3;
+blade_width  = 2;     // 菱形底的方形边长
+blade_height = 3;     // 菱形之上矩形部分的高度
+
+// ---------- 针孔 ----------
+needle_d       = 1.7;
+needle_count   = 9;     // 沿叶片轮流分布的针数
+needle_r_min   = 2;     // 最内一根针的半径
+needle_r_max   = 26.6;  // 最外一根（非贴壁）针的半径
+needle_floor   = 1.5;   // 针孔底部离床面高度
+edge_needle    = true;  // 是否加贴壁针（放在第 0 片叶片上）
+edge_margin    = 0.4;   // 贴壁针孔边缘到主体内壁的实料厚度
+
+// ---------- 派生尺寸 ----------
+body_od     = dosing_cup_outter + thickness;
+ring_id     = dosing_cup_outter + cup_clearance;
+sleeve_od   = filter_basket_inner - sleeve_clearance;
+sleeve_id   = sleeve_od - 2*sleeve_wall;
+body_id     = sleeve_id;
+pin_r       = (body_od/2 + dosing_cup_outter/2) / 2;  // 定位销位于外环壁厚中线
+blade_len   = sleeve_od/2;
+blade_top   = blade_width/sqrt(2) + blade_height;
+needle_step = (needle_r_max - needle_r_min) / (needle_count - 1);
+edge_r      = body_id/2 - needle_d/2 - edge_margin;
+
+module tube(od, id, h) {
+  linear_extrude(height=h)
   difference() {
-    circle(d=outter);
-    circle(d=inner);
-  }
-  
-  for (i=[0:90:360]) {
-    rotate([0, 0, i])
-    translate([inner/2+thick/2, 0, 6])
-    cylinder(d=2.7, h=3, center=true);
+    circle(d=od);
+    circle(d=id);
   }
 }
 
-difference() {
-  outter=dosing_cup_outter+thickness;
-  filter_inner=filter_basket_inner-1;
-  inner=dosing_cup_outter;
-  thick=(outter-inner)/2;
+module polar(n) {
+  for (i=[0:n-1]) rotate([0, 0, i*360/n]) children();
+}
 
-  linear_extrude(height=18.5)
+// 固定环：套在接粉杯上，定位销插入主体底面
+module cup_ring() {
+  tube(body_od, ring_id, ring_height);
+  polar(pin_count)
+  translate([pin_r, 0, ring_height - pin_embed])
+  cylinder(d=pin_d, h=pin_embed + pin_height);
+}
+
+// 主体环，底面带定位孔
+module body() {
   difference() {
-    circle(d=outter);
-    circle(d=filter_inner);
-  }
-  
-  for (i=[0:90:360]) {
-    rotate([0, 0, i])
-    translate([inner/2+thick/2, 0, 1.49])
-    cylinder(d=3, h=3, center=true);
+    tube(body_od, body_id, body_height);
+    polar(pin_count)
+    translate([pin_r, 0, -eps])
+    cylinder(d=pin_d + pin_clearance, h=pin_hole_depth);
   }
 }
 
-linear_extrude(height=25)
-difference() {
-  outter=filter_basket_inner;
-  inner=filter_basket_inner-1;
-
-  circle(d=outter);
-  circle(d=inner);
+// 插入粉碗的套筒
+module sleeve() {
+  tube(sleeve_od, sleeve_id, sleeve_height);
 }
 
+// 放射状叶片：菱形尖朝床面（使用时朝接粉杯，劈开落粉）
+module blades() {
+  polar(blade_count)
+  translate([blade_len/2, 0, blade_width/sqrt(2)])
+  union() {
+    rotate([45, 0, 0])
+    cube([blade_len, blade_width, blade_width], center=true);
+
+    translate([0, 0, blade_height/2])
+    cube([blade_len, blade_width*sqrt(2), blade_height], center=true);
+  }
+}
+
+module needle_hole(r) {
+  translate([r, 0, needle_floor])
+  cylinder(d=needle_d, h=blade_top - needle_floor + eps);
+}
+
+// 针孔：第 i 根针放在第 i%blade_count 片叶片上，半径逐根递增，
+// 旋转一圈时各针扫过的同心圆互不重叠。
+module needle_holes() {
+  for (i=[0:needle_count-1])
+    rotate([0, 0, i*360/blade_count])
+    needle_hole(needle_r_min + i*needle_step);
+
+  // 贴壁针：第 0 片叶片外段是空的（需保证 needle_count-1 不落在第 0 片上）
+  if (edge_needle)
+    needle_hole(edge_r);
+}
+
+translate([body_od + 2, 0, 0]) cup_ring();
+
+body();
+sleeve();
 difference() {
-  width=2;
-  height=3;
-
-  for (i=[0:120:360]) {
-    rotate([0, 0, i])
-    translate([filter_basket_inner/4, 0, width/1.414])
-    union() {
-      rotate([45, 0, 0])
-      cube([filter_basket_inner/2, width, width], center=true);
-
-      translate([0, 0, height/2])
-      cube([filter_basket_inner/2, width*1.414, height], center=true);
-    }
-  }
-
-  for (i=[0:1:9]) {
-    rotate([0, 0, i*120])
-    translate([i*filter_basket_inner/19+2, 0, height])
-    cylinder(d=1.7, h=height, center=true);
-  }
+  blades();
+  needle_holes();
 }
